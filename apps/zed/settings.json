@@ -224,6 +224,11 @@
   "show_edit_predictions": true,
   "auto_update": false,
   "agent": {
+    "commit_message_model": {
+      "provider": "openai-subscribed",
+      "model": "gpt-6-luna",
+      "enable_thinking": false
+    },
     "threads_sidebar": {
       "position": "left"
     },
@@ -317,12 +322,6 @@
         "enable_thinking": true
       },
       {
-        "provider": "openai-subscribed",
-        "model": "gpt-6-astra",
-        "enable_thinking": true,
-        "effort": "high"
-      },
-      {
         "provider": "google",
         "model": "gemini-3.8-flash",
         "enable_thinking": true,
@@ -331,12 +330,6 @@
       {
         "provider": "x_ai_subscribed",
         "model": "grok-4.6",
-        "enable_thinking": true,
-        "effort": "high"
-      },
-      {
-        "provider": "openai-subscribed",
-        "model": "gpt-6.1-sol",
         "enable_thinking": true,
         "effort": "high"
       },
@@ -350,6 +343,26 @@
         "provider": "x_ai",
         "model": "grok-4.20-0309-reasoning",
         "enable_thinking": false
+      },
+      {
+        "provider": "openai-subscribed",
+        "model": "gpt-6.2-sol",
+        "enable_thinking": true,
+        "effort": "high",
+        "speed": "standard"
+      },
+      {
+        "provider": "openai-subscribed",
+        "model": "gpt-6.2-astra",
+        "enable_thinking": true,
+        "effort": "high",
+        "speed": "fast"
+      },
+      {
+        "provider": "openai-subscribed",
+        "model": "gpt-6-luna",
+        "enable_thinking": true,
+        "effort": "medium"
       }
     ],
     "model_parameters": [],
