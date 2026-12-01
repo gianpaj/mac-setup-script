@@ -67,6 +67,19 @@ The script excludes these directories:
 Spotlight and Finder search omit files under these directories. This does not
 delete files, free disk space, or affect search inside development tools.
 
+## Prune merged worktrees
+
+`wt-prune-all.sh` runs `wt step prune` in every repo under `~/github`. It
+removes worktrees and branches that are merged into the default branch and are
+older than 3 days. Worktrees with uncommitted changes are kept. It runs on
+macOS and Linux and needs [Worktrunk](https://worktrunk.dev).
+
+```bash
+./wt-prune-all.sh --dry-run          # preview
+./wt-prune-all.sh                    # ~/github, older than 3 days
+./wt-prune-all.sh ~/code 1w          # another folder and age
+```
+
 ## Applications
 
 ### Hardware
