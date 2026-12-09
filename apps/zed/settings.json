@@ -41,9 +41,13 @@
   "agent_servers": {
     "opencode": {
       "default_config_options": {
+        "effort": "high",
         "model": "opencode/deepseek-v4.1-flash-free"
       },
       "favorite_config_option_values": {
+        "effort": [
+          "high"
+        ],
         "model": [
           "opencode/deepseek-v4.1-flash-free"
         ]
@@ -281,8 +285,9 @@
     },
     "default_model": {
       "effort": "high",
+      "speed": "standard",
       "provider": "openai-subscribed",
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.2-sol",
       "enable_thinking": true,
     },
     "thread_summary_model": {
@@ -355,8 +360,8 @@
         "provider": "openai-subscribed",
         "model": "gpt-6.2-astra",
         "enable_thinking": true,
-        "effort": "high",
-        "speed": "fast"
+        "effort": "medium",
+        "speed": "standard"
       },
       {
         "provider": "openai-subscribed",
