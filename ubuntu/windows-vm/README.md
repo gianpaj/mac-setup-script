@@ -51,9 +51,13 @@ Keep the temporary partition table off the physical SSD. Verify that
 
 ## Restore the helpers
 
-Run `./install.sh` here after checking the device IDs, partition UUIDs and
-username. It replaces the local commands, root-owned disk helper and USB
-rules. Reconnect the keyboard and receiver to apply the rules. Put
+Run `./install.sh --links-only` to link the user commands and VM guard to
+this checkout. `windows-resume` links to `windows-pause`. Edits and pulls
+take effect on the next invocation. Rerun the command if you move the checkout.
+
+For a full install, check the device IDs, partition UUIDs and username,
+then run `./install.sh`. It also copies the disk helper and USB rules as
+root-owned files. Reconnect the keyboard and receiver to apply the rules. Put
 `~/.local/bin` on PATH. The scripts use Bash, Python 3, util-linux, psmisc,
 dmsetup, ntfs-3g and the local QEMU 10.2.1 tree at `~/.local/opt/win-kvm/usr`.
 
