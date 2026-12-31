@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+pci=/sys/bus/pci/devices/0000:01:00
+[[ $(cat "$pci.0/vendor") == 0x10de && $(cat "$pci.0/device") == 0x2803 && $(cat "$pci.1/device") == 0x22bd ]]
+group=$(basename "$(readlink "$pci.0/iommu_group")")
+[[ $(ls /sys/kernel/iommu_groups/"$group"/devices) == $'0000:01:00.0\n0000:01:00.1' ]] || { echo "Unexpected IOMMU group"; exit 1; }
+regions=/sys/kernel/iommu_groups/$group/reserved_regions
+[[ -r $regions ]] || exit 1
+if grep -q ' direct$' "$regions"; then
+    echo "Firmware requires direct mappings for the RTX. Leaving Ubuntu graphics alone."
+    exit 1
+fi
+driver() { basename "$(readlink "$pci.$1/driver" || echo none)"; }
+[[ $(driver 0) =~ ^(none|vfio-pci)$ && $(driver 1) =~ ^(snd_hda_intel|none|vfio-pci)$ ]] || { echo "RTX already in use"; exit 1; }
+source "$HOME/.local/libexec/windows-vm-guard"
+write() { printf '%s\n' "$1" | sudo tee "$2" >/dev/null; }
+sudo modprobe vfio-pci
+if [[ -L $pci.0/simple-framebuffer.0/driver ]]; then
+    if sudo fuser /dev/dri/card0 /dev/fb0 2>/dev/null; then echo "Console in use"; exit 1; fi
+    write simple-framebuffer.0 "$pci.0/simple-framebuffer.0/driver/unbind"
+fi
+for fn in 1 0; do
+    [[ $(driver "$fn") != vfio-pci ]] || continue
+    write vfio-pci "$pci.$fn/driver_override"
+    if [[ -L $pci.$fn/driver ]]; then write "0000:01:00.$fn" "$pci.$fn/driver/unbind"; fi
+    write "0000:01:00.$fn" /sys/bus/pci/drivers_probe
+    [[ $(driver "$fn") == vfio-pci ]]
+done
+sudo udevadm settle
+sudo chown "$(id -u)" "/dev/vfio/$group"
+echo "RTX and HDMI audio assigned to VFIO until Ubuntu reboots."

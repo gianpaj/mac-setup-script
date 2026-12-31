@@ -1,0 +1,27 @@
+# Hold the same lock through GPU setup or VM startup, including PID cleanup.
+vm_dir=$HOME/.local/state/win-kvm
+exec 9<"$vm_dir"
+flock -n 9 || { echo "Another Windows launcher is busy." >&2; exit 1; }
+
+# The disk and monitor identify this VM even if the PID is missing or reused.
+pidfile=$vm_dir/vm.pid
+disk_path=$vm_dir/preserve/session.qcow2
+[[ -r $disk_path && -r /proc/net/unix ]] || { echo "Cannot verify VM state." >&2; exit 1; }
+command -v fuser >/dev/null
+if grep -Fq -- " $vm_dir/sockets/monitor" /proc/net/unix || fuser -s "$disk_path"; then
+    echo "Windows VM or its disk is in use. Shut down Windows first." >&2
+    exit 1
+fi
+if [[ -e $pidfile || -L $pidfile ]]; then
+    [[ -f $pidfile && ! -L $pidfile ]] || { echo "Unexpected VM PID file." >&2; exit 1; }
+    old_pid=$(<"$pidfile")
+    if [[ $old_pid =~ ^[1-9][0-9]*$ && -d /proc/$old_pid ]]; then
+        exe=$(readlink "/proc/$old_pid/exe") || { echo "Cannot verify VM PID $old_pid." >&2; exit 1; }
+        if [[ ${exe##*/} == qemu-system-* ]]; then
+            echo "QEMU is still running at PID $old_pid. Check the VM first." >&2
+            exit 1
+        fi
+    fi
+    rm -- "$pidfile"
+    echo "Removed stale Windows VM PID file."
+fi

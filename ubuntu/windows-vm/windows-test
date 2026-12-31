@@ -1,0 +1,76 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$HOME/.local/state/win-kvm"
+P=$HOME/.local/opt/win-kvm/usr
+disk=$PWD/preserve/session.qcow2
+base=/mnt/wd-check/win-kvm/base.qcow2
+[[ -s $disk && -s $base && -s preserve/vars.fd && -s vnc-password ]] || { echo "Missing Windows VM files."; exit 1; }
+source "$HOME/.local/libexec/windows-vm-guard"
+case ${1:-} in
+    --check) check=1 ;;
+    --no-gpu|--gpu|"") check=0 ;;
+    *) echo "Usage: windows-test [--gpu|--no-gpu|--check]"; exit 2 ;;
+esac
+vnc=(-object secret,id=vncpass,file="$PWD/vnc-password"
+     -vnc unix:"$PWD/sockets/display",password-secret=vncpass)
+gpu=()
+cpu_model=host,topoext=on
+if [[ ${1:-} == --gpu || ( $# == 0 && -L /sys/bus/pci/drivers/vfio-pci/0000:01:00.0 ) ]]; then
+    # Synthetic timers reduce audio dropouts. Keep nested Hyper-V off for gaming.
+    cpu_model+=,svm=off,hv-time=on,hv-vpindex=on,hv-synic=on,hv-stimer=on
+    pci=/sys/bus/pci/devices/0000:01:00
+    for fn in 0 1; do
+        [[ $(basename "$(readlink "$pci.$fn/driver")") == vfio-pci ]] || { echo "Run windows-gpu first or use windows-test --no-gpu."; exit 1; }
+    done
+    group=$(basename "$(readlink "$pci.0/iommu_group")")
+    [[ -w /dev/vfio/$group ]] || { echo "Run windows-gpu to enable VFIO access."; exit 1; }
+    if [[ $(ulimit -l) != unlimited && $(ulimit -l) -lt 23068672 ]]; then
+        sudo prlimit --pid "$$" --memlock=23622320128:23622320128
+    fi
+    vnc=()
+    gpu=(-device pcie-root-port,id=rtx,slot=8,chassis=8,bus=pcie.0,addr=8
+         -device vfio-pci,host=01:00.0,bus=rtx,addr=0.0,multifunction=on
+         -device vfio-pci,host=01:00.1,bus=rtx,addr=0.1
+         -device usb-host,id=bolt,vendorid=0x046d,productid=0xc548
+         -device usb-host,id=applekbd,vendorid=0x05ac,productid=0x026c)
+fi
+export LD_LIBRARY_PATH="$P/lib/x86_64-linux-gnu" QEMU_MODULE_DIR="$P/lib/x86_64-linux-gnu/qemu"
+"$P/bin/qemu-img" info --output=json "$disk" | python3 -c 'import json,sys
+if json.load(sys.stdin).get("full-backing-filename") != sys.argv[1]: sys.exit("Unexpected Windows backing disk")' "$base"
+(( check == 0 )) || exit 0
+games=()
+if sudo /usr/local/sbin/windows-games-map; then
+    # QEMU holds the mapping until it exits. Release it on startup failure too.
+    trap 'sudo dmsetup remove --deferred winvm-games' EXIT
+    games=(-drive if=none,id=games,file=/dev/mapper/winvm-games,format=raw,cache=none,aio=native
+           -device nvme,id=gamesnvme,drive=games,serial=WinVMGames,bus=pcie.0,addr=9)
+else
+    echo "Starting without Games (D:). Check for a busy or unclean NTFS volume." >&2
+fi
+"$P/bin/qemu-system-x86_64" -L "$P/share/qemu" -L "$P/share/seabios" \
+    -name windows,debug-threads=on -machine q35,accel=kvm -cpu "$cpu_model" -smp 12,sockets=1,cores=6,threads=2 -m 20G \
+    -drive if=pflash,format=raw,readonly=on,file="$P/share/OVMF/OVMF_CODE_4M.fd" \
+    -drive if=pflash,format=raw,file=preserve/vars.fd \
+    -drive if=none,id=os,format=qcow2,file="$disk",discard=unmap,detect-zeroes=unmap \
+    -device nvme,drive=os,serial=TestWinNVMe,bootindex=1 \
+    -netdev user,id=n,hostfwd=tcp:127.0.0.1:2222-:22 -device e1000e,netdev=n,romfile= -vga std -display none \
+    "${vnc[@]}" \
+    -monitor unix:"$PWD/sockets/monitor",server=on,wait=off \
+    -device qemu-xhci -device usb-tablet \
+    -audiodev alsa,id=sound,out.dev=plughw:Generic_1,out.frequency=48000,out.buffer-length=40000,out.period-length=10000,in.voices=0 \
+    -device ich9-intel-hda -device hda-output,audiodev=sound \
+    "${gpu[@]}" "${games[@]}" -pidfile vm.pid -daemonize 9<&-
+
+# Pair guest SMT siblings on the same physical core. Ubuntu can schedule work on every core.
+pid=$(<vm.pid)
+for thread in /proc/"$pid"/task/*; do
+    read -r name < "$thread/comm" || continue
+    [[ $name =~ ^CPU\ ([0-9]+)/KVM$ ]] || continue
+    index=${BASH_REMATCH[1]}
+    core=$((index / 2))
+    IFS=, read -r first second < "/sys/devices/system/cpu/cpu$core/topology/thread_siblings_list"
+    cpu=$first
+    if (( index % 2 )); then cpu=$second; fi
+    taskset -pc "$cpu" "${thread##*/}" >/dev/null
+done

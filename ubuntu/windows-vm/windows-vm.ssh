@@ -1,0 +1,8 @@
+Host windows-vm
+    HostName 127.0.0.1
+    Port 2222
+    User gianf
+    IdentityFile ~/.ssh/id_ed25519_windows_vm
+    IdentitiesOnly yes
+    HostKeyAlias windows-vm
+    StrictHostKeyChecking yes

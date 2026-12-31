@@ -61,32 +61,8 @@ python3 -m unittest -v test_codex_busy.py
 
 ## Windows 11 on gianrtx
 
-QEMU runs Windows under KVM while Ubuntu keeps T3 Code online. The VM uses
-20 GiB of RAM and shares all 6 Ryzen cores with Ubuntu. Each pair of Windows
-CPU threads runs on the two hardware threads of one physical core.
-
-- **C:** The VM keeps Windows changes in `~/.local/state/win-kvm/preserve/session.qcow2`.
-  Keep its backing image at `/mnt/wd-check/win-kvm/base.qcow2` intact.
-  Native Windows has a separate C: drive. Changes do not sync between them.
-- **D:** The VM accesses the physical Games partition through virtual NVMe.
-  Writes are visible to native Windows. Never mount it in Ubuntu or boot native
-  Windows while the VM is running or hibernated. If the NTFS checks fail,
-  the launcher starts Windows without D:.
-
-For a cold start, run `~/.local/bin/windows-gpu` once per Ubuntu boot, then
-`~/.local/bin/windows-test --gpu`. The patched `7.0.14-48-ivmd` kernel lets
-VFIO pass the RTX 4060 Ti and HDMI audio to Windows. Use the NVIDIA monitor,
-Apple keyboard and Bolt mouse. GPU mode disables VNC. From Ubuntu, connect
-with `ssh windows-vm` or hibernate with `ssh windows-vm 'shutdown /h'`.
-
-**Resume with the same CPU settings used at hibernation.** The gaming test
-reduced audio distortion with the following QEMU CPU options. The saved
-launcher omits these overrides. With `svm=off`, WSL2 and Memory Integrity
-are unavailable inside Windows.
-
-```text
--cpu host,topoext=on,svm=off,hv-time=on,hv-vpindex=on,hv-synic=on,hv-stimer=on
-```
+See [Windows VM setup and recovery](windows-vm/README.md) for GPU passthrough,
+startup, pause and resume, shared storage, audio timers and the kernel fallback.
 
 ## Essentials
 

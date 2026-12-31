@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Pause or resume the Windows VM through its QEMU monitor."""
+import re
+import socket
+import sys
+from pathlib import Path
+
+state = Path.home() / ".local/state/win-kvm"
+commands = {"windows-pause": ("stop", "paused"), "windows-resume": ("cont", "running")}
+if len(sys.argv) != 1 or Path(sys.argv[0]).name not in commands:
+    sys.exit("Run windows-pause or windows-resume without arguments.")
+command, target = commands[Path(sys.argv[0]).name]
+
+
+def reply():
+    data = bytearray()
+    while not data.endswith(b"(qemu) "):
+        chunk = monitor.recv(4096)
+        if not chunk:
+            sys.exit("QEMU closed the monitor connection. VM status unknown.")
+        data.extend(chunk)
+    return data.decode(errors="replace")
+
+
+def status():
+    monitor.sendall(b"info status\n")
+    match = re.search(r"VM status: ([^\r\n]+)", reply())
+    if not match:
+        sys.exit("Could not read the Windows VM status.")
+    return match[1]
+
+
+try:
+    with socket.socket(socket.AF_UNIX) as monitor:
+        monitor.settimeout(5)
+        monitor.connect(str(state / "sockets/monitor"))
+        reply()
+        current = status()
+        if current not in ("running", "paused", "paused (paused)"):
+            sys.exit(f"Windows VM state: {current}. Left unchanged.")
+        if current.split()[0] != target:
+            monitor.sendall((command + "\n").encode())
+            reply()
+            current = status()
+            if current.split()[0] != target:
+                sys.exit(f"Expected {target}, got {current}.")
+        print(f"Windows VM is {target}.")
+except (FileNotFoundError, ConnectionRefusedError):
+    sys.exit("Windows VM monitor unavailable. Is the VM running?")
+except OSError as error:
+    sys.exit(f"Windows VM monitor error: {error}")

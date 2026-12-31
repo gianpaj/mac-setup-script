@@ -1,0 +1,9 @@
+#!/bin/sh
+# Ubuntu clears recordfail when startup reaches boot-complete.target.
+cat <<'GRUB'
+if [ "${recordfail}" = 1 ]; then
+  if [ -z "${boot_once}" ]; then
+    set default="gnulinux-advanced-7192bf46-7814-4d8e-9e15-28f94055ee95>gnulinux-7.0.0-48-generic-advanced-7192bf46-7814-4d8e-9e15-28f94055ee95"
+  fi
+fi
+GRUB
