@@ -4,17 +4,63 @@ pci=/sys/bus/pci/devices/0000:01:00
 [[ $(cat "$pci.0/vendor") == 0x10de && $(cat "$pci.0/device") == 0x2803 && $(cat "$pci.1/device") == 0x22bd ]]
 group=$(basename "$(readlink "$pci.0/iommu_group")")
 [[ $(ls /sys/kernel/iommu_groups/"$group"/devices) == $'0000:01:00.0\n0000:01:00.1' ]] || { echo "Unexpected IOMMU group"; exit 1; }
+driver() { basename "$(readlink "$pci.$1/driver" || echo none)"; }
+[[ $(driver 0) =~ ^(nvidia|none|vfio-pci)$ && $(driver 1) =~ ^(snd_hda_intel|none|vfio-pci)$ ]] || { echo "RTX already in use"; exit 1; }
+source "$HOME/.local/libexec/windows-vm-guard"
+write() { printf '%s\n' "$1" | sudo tee "$2" >/dev/null; }
+
+if [[ ${0##*/} == ubuntu-gpu ]]; then
+    modinfo nvidia >/dev/null
+    key=/var/lib/shim-signed/mok/MOK.der
+    if [[ -r $key ]]; then
+        # mokutil can confirm enrollment but exit 1 when keyring access is restricted.
+        status=$(LC_ALL=C mokutil --test-key "$key" 2>/dev/null || true)
+        if [[ $status != *"is already enrolled"* ]]; then
+            echo "Could not verify NVIDIA key enrollment." >&2
+            exit 1
+        fi
+    fi
+    if [[ -e /dev/vfio/$group ]]; then
+        if sudo fuser "/dev/vfio/$group"; then
+            echo "VFIO group is busy. Shut down the VM first." >&2
+            exit 1
+        fi
+    fi
+    for fn in 1 0; do
+        write "" "$pci.$fn/driver_override"
+        if [[ $(driver "$fn") == vfio-pci ]]; then
+            write "0000:01:00.$fn" "$pci.$fn/driver/unbind"
+        fi
+    done
+    sudo modprobe snd_hda_intel
+    sudo modprobe nvidia
+    for fn in 1 0; do
+        if [[ $(driver "$fn") == none ]]; then
+            write "0000:01:00.$fn" /sys/bus/pci/drivers_probe
+        fi
+    done
+    sudo modprobe nvidia_uvm
+    sudo udevadm settle
+    [[ $(driver 0) == nvidia && $(driver 1) == snd_hda_intel ]]
+    exec nvidia-smi
+fi
+
 regions=/sys/kernel/iommu_groups/$group/reserved_regions
 [[ -r $regions ]] || exit 1
 if grep -q ' direct$' "$regions"; then
     echo "Firmware requires direct mappings for the RTX. Leaving Ubuntu graphics alone."
     exit 1
 fi
-driver() { basename "$(readlink "$pci.$1/driver" || echo none)"; }
-[[ $(driver 0) =~ ^(none|vfio-pci)$ && $(driver 1) =~ ^(snd_hda_intel|none|vfio-pci)$ ]] || { echo "RTX already in use"; exit 1; }
-source "$HOME/.local/libexec/windows-vm-guard"
-write() { printf '%s\n' "$1" | sudo tee "$2" >/dev/null; }
 sudo modprobe vfio-pci
+if [[ $(driver 0) == nvidia ]]; then
+    if systemctl is-active --quiet nvidia-persistenced; then
+        sudo systemctl stop nvidia-persistenced
+    fi
+    # The kernel refuses to unload a module while a GPU client holds it.
+    if [[ -d /sys/module/nvidia_uvm ]]; then sudo modprobe -r nvidia_uvm; fi
+    sudo modprobe -r nvidia
+    [[ $(driver 0) == none ]] || { echo "RTX still in use"; exit 1; }
+fi
 if [[ -L $pci.0/simple-framebuffer.0/driver ]]; then
     if sudo fuser /dev/dri/card0 /dev/fb0 2>/dev/null; then echo "Console in use"; exit 1; fi
     write simple-framebuffer.0 "$pci.0/simple-framebuffer.0/driver/unbind"
@@ -28,4 +74,4 @@ for fn in 1 0; do
 done
 sudo udevadm settle
 sudo chown "$(id -u)" "/dev/vfio/$group"
-echo "RTX and HDMI audio assigned to VFIO until Ubuntu reboots."
+echo "RTX and HDMI audio assigned to VFIO until ubuntu-gpu or reboot."

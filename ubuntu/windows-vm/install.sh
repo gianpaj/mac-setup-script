@@ -13,6 +13,7 @@ ln -sfnT "$PWD/windows-vm-guard" "$HOME/.local/libexec/windows-vm-guard"
 for cmd in windows-gpu windows-test windows-pause; do
     ln -sfnT "$PWD/$cmd" "$bin/$cmd"
 done
+ln -sfnT windows-gpu "$bin/ubuntu-gpu"
 ln -sfnT windows-pause "$bin/windows-resume"
 [[ ${1:-} == --links-only ]] && exit 0
 

@@ -5,12 +5,18 @@ QEMU runs Windows under KVM while Ubuntu keeps T3 Code online. The VM uses
 
 ## Start and stop
 
-Run these commands as `gianpaj` on Ubuntu. Run `windows-gpu` once per host boot.
+Run these commands as `gianpaj` on Ubuntu. Run `windows-gpu` before the first GPU launch after boot or after using the RTX on Ubuntu.
 
 ```sh
 windows-gpu
 windows-test --gpu
 ```
+
+After Windows shuts down and QEMU exits, run `ubuntu-gpu` to return the RTX
+and HDMI audio to Ubuntu. It runs `nvidia-smi` to verify the card. The patched
+kernel needs matching signed `nvidia` and `nvidia_uvm` modules for CUDA.
+Ubuntu uses the integrated GPU for its desktop. Close GPU jobs before running
+`windows-gpu` again.
 
 Use the RTX 4060 Ti monitor, Apple keyboard and Bolt mouse. GPU mode disables
 VNC. The Hyper-V reference clock and synthetic timers reduce audio dropouts.
